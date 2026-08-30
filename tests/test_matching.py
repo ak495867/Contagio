@@ -23,7 +23,11 @@ def record(source: str, index: int, text: str) -> Record:
 
 
 def test_token_shingles_are_bounded_and_deterministic() -> None:
-    assert token_shingles("one two three four", 2) == {"one two", "two three", "three four"}
+    assert token_shingles("one two three four", 2) == {
+        "one two",
+        "two three",
+        "three four",
+    }
     assert token_shingles("one", 3) == {"one"}
 
 
@@ -42,7 +46,10 @@ def test_approximate_matching_uses_shared_shingle_candidates() -> None:
     stats = MatchingStats()
     matches = approximate_matches(
         [record("left", 0, "the small red car moves quickly")],
-        [record("right", 1, "the small red car moves fast"), record("right", 2, "unrelated words")],
+        [
+            record("right", 1, "the small red car moves fast"),
+            record("right", 2, "unrelated words"),
+        ],
         0.7,
         stats,
         shingle_size=2,

@@ -56,8 +56,12 @@ def semantic_matches(
     right_records = [record for record in right if record.text]
     if not left_records or not right_records:
         return []
-    left_vectors = encode_texts([record.text for record in left_records], model_name, batch_size)
-    right_vectors = encode_texts([record.text for record in right_records], model_name, batch_size)
+    left_vectors = encode_texts(
+        [record.text for record in left_records], model_name, batch_size
+    )
+    right_vectors = encode_texts(
+        [record.text for record in right_records], model_name, batch_size
+    )
     matches: list[SemanticMatch] = []
     query_batch_size = max(1, batch_size)
     for start in range(0, len(left_records), query_batch_size):

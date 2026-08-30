@@ -21,12 +21,16 @@ app = typer.Typer(
 def run(
     input_paths: Annotated[
         list[Path] | None,
-        typer.Option("--input", "-i", help="Dataset file to scan. Repeat for multiple files."),
+        typer.Option(
+            "--input", "-i", help="Dataset file to scan. Repeat for multiple files."
+        ),
     ] = None,
     reference_paths: Annotated[
         list[Path] | None,
         typer.Option(
-            "--reference", "-r", help="Benchmark reference file. Repeat for multiple files."
+            "--reference",
+            "-r",
+            help="Benchmark reference file. Repeat for multiple files.",
         ),
     ] = None,
     text_fields: Annotated[
@@ -37,13 +41,16 @@ def run(
         ),
     ] = None,
     split_field: Annotated[
-        str | None, typer.Option("--split-field", help="Field containing train/test split labels.")
+        str | None,
+        typer.Option("--split-field", help="Field containing train/test split labels."),
     ] = None,
     timestamp_field: Annotated[
-        str | None, typer.Option("--timestamp-field", help="Field containing ISO-8601 timestamps.")
+        str | None,
+        typer.Option("--timestamp-field", help="Field containing ISO-8601 timestamps."),
     ] = None,
     row_id_field: Annotated[
-        str | None, typer.Option("--row-id-field", help="Field used as a stable row identifier.")
+        str | None,
+        typer.Option("--row-id-field", help="Field used as a stable row identifier."),
     ] = None,
     paraphrase_threshold: Annotated[
         float,
@@ -75,37 +82,54 @@ def run(
     semantic_model: Annotated[
         str | None,
         typer.Option(
-            "--semantic-model", help="SentenceTransformers model name for semantic matching."
+            "--semantic-model",
+            help="SentenceTransformers model name for semantic matching.",
         ),
     ] = None,
     semantic_threshold: Annotated[
         float,
         typer.Option(
-            "--semantic-threshold", min=0.0, max=1.0, help="Cosine threshold for semantic matches."
+            "--semantic-threshold",
+            min=0.0,
+            max=1.0,
+            help="Cosine threshold for semantic matches.",
         ),
     ] = 0.82,
     semantic_top_k: Annotated[
         int,
-        typer.Option("--semantic-top-k", min=1, help="Number of semantic neighbors per record."),
+        typer.Option(
+            "--semantic-top-k", min=1, help="Number of semantic neighbors per record."
+        ),
     ] = 5,
     semantic_batch_size: Annotated[
         int, typer.Option("--semantic-batch-size", min=1, help="Embedding batch size.")
     ] = 64,
     max_findings: Annotated[
-        int, typer.Option("--max-findings", min=1, help="Maximum findings emitted in the report.")
+        int,
+        typer.Option(
+            "--max-findings", min=1, help="Maximum findings emitted in the report."
+        ),
     ] = 1000,
     shingle_size: Annotated[
         int,
         typer.Option(
-            "--shingle-size", min=1, max=10, help="Token shingle size for candidate generation."
+            "--shingle-size",
+            min=1,
+            max=10,
+            help="Token shingle size for candidate generation.",
         ),
     ] = 3,
     max_bucket_size: Annotated[
-        int, typer.Option("--max-bucket-size", min=1, help="Skip oversized shingle buckets.")
+        int,
+        typer.Option(
+            "--max-bucket-size", min=1, help="Skip oversized shingle buckets."
+        ),
     ] = 200,
     output: Annotated[
         Path | None,
-        typer.Option("--output", "-o", help="Write the report to this path instead of stdout."),
+        typer.Option(
+            "--output", "-o", help="Write the report to this path instead of stdout."
+        ),
     ] = None,
     output_format: Annotated[
         str, typer.Option("--format", help="Output format: json, jsonl, or markdown.")
@@ -120,7 +144,9 @@ def run(
             ),
         ),
     ] = None,
-    version: Annotated[bool, typer.Option("--version", help="Show the Contagio version.")] = False,
+    version: Annotated[
+        bool, typer.Option("--version", help="Show the Contagio version.")
+    ] = False,
 ) -> None:
     if version:
         typer.echo(__version__)
@@ -152,7 +178,9 @@ def run(
     )
     try:
         report = scan(
-            [str(path) for path in input_paths], [str(path) for path in reference_paths], options
+            [str(path) for path in input_paths],
+            [str(path) for path in reference_paths],
+            options,
         )
     except (FileNotFoundError, ValueError, RuntimeError, json.JSONDecodeError) as exc:
         typer.echo(f"Error: {exc}", err=True)
@@ -177,7 +205,11 @@ def render_report(report: dict, output_format: str) -> str:
         ]
         lines.append(
             json.dumps(
-                {"type": "summary", "metrics": report["metrics"], "inputs": report["inputs"]},
+                {
+                    "type": "summary",
+                    "metrics": report["metrics"],
+                    "inputs": report["inputs"],
+                },
                 ensure_ascii=False,
                 default=str,
             )
@@ -224,7 +256,9 @@ def render_markdown(report: dict) -> str:
         ]
     )
     for finding in report["findings"]:
-        similarity = "" if finding["similarity"] is None else f"{finding['similarity']:.3f}"
+        similarity = (
+            "" if finding["similarity"] is None else f"{finding['similarity']:.3f}"
+        )
         records = ", ".join(str(index) for index in finding["record_indices"])
         message = finding["message"].replace("|", "\\|")
         lines.append(

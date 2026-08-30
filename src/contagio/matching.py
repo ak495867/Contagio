@@ -35,7 +35,10 @@ def token_shingles(text: str, size: int = 3) -> set[str]:
         return set()
     if len(tokens) <= size:
         return {" ".join(tokens)}
-    return {" ".join(tokens[index : index + size]) for index in range(len(tokens) - size + 1)}
+    return {
+        " ".join(tokens[index : index + size])
+        for index in range(len(tokens) - size + 1)
+    }
 
 
 def build_fingerprint_index(records: Iterable[Record]) -> dict[str, list[Record]]:
@@ -161,7 +164,9 @@ def cluster_records(
     return clusters
 
 
-def pairwise_blocks(records: list[Record], block_size: int = 1000) -> Iterable[list[Record]]:
+def pairwise_blocks(
+    records: list[Record], block_size: int = 1000
+) -> Iterable[list[Record]]:
     for start in range(0, len(records), block_size):
         yield records[start : start + block_size]
 

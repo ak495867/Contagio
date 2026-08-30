@@ -7,7 +7,13 @@ from pathlib import Path
 from typing import Any
 
 from .models import Record, SourceSummary
-from .normalize import clean_text, combine_text, fingerprint_text, parse_timestamp, split_value
+from .normalize import (
+    clean_text,
+    combine_text,
+    fingerprint_text,
+    parse_timestamp,
+    split_value,
+)
 
 SUPPORTED_FORMATS = {".json", ".jsonl", ".ndjson", ".csv", ".parquet"}
 
@@ -44,7 +50,9 @@ def read_rows(path: Path) -> tuple[list[dict[str, Any]], str]:
                 parsed = parsed["data"]
             else:
                 parsed = [parsed]
-        if not isinstance(parsed, list) or not all(isinstance(item, dict) for item in parsed):
+        if not isinstance(parsed, list) or not all(
+            isinstance(item, dict) for item in parsed
+        ):
             raise ValueError(
                 f"{path} must contain a JSON object, an array of objects, "
                 "or an object with a data array"
@@ -93,9 +101,15 @@ def load_records(
                 text=text,
                 fingerprint=fingerprint_text(text) if text else "",
                 source_digest=source_digest,
-                row_key=clean_text(values.get(row_id_field)) if row_id_field else str(index),
+                row_key=(
+                    clean_text(values.get(row_id_field)) if row_id_field else str(index)
+                ),
                 split=split,
-                timestamp=parse_timestamp(values.get(timestamp_field)) if timestamp_field else None,
+                timestamp=(
+                    parse_timestamp(values.get(timestamp_field))
+                    if timestamp_field
+                    else None
+                ),
             )
         )
     summary = SourceSummary(

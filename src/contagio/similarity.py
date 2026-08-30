@@ -17,7 +17,9 @@ def similarity(left: str, right: str) -> float:
     return float(ratio(left, right)) / 100.0
 
 
-def candidate_pairs(left: list, right: list | None = None) -> Iterator[tuple[object, object]]:
+def candidate_pairs(
+    left: list, right: list | None = None
+) -> Iterator[tuple[object, object]]:
     if right is None:
         for index, first in enumerate(left):
             for second in left[index + 1 :]:

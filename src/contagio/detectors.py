@@ -7,7 +7,16 @@ from .matching import MatchingStats, approximate_matches, cluster_records, exact
 from .models import Finding, Record
 
 TRAIN_LABELS = {"train", "training"}
-TEST_LABELS = {"test", "testing", "eval", "evaluation", "validation", "valid", "dev", "development"}
+TEST_LABELS = {
+    "test",
+    "testing",
+    "eval",
+    "evaluation",
+    "validation",
+    "valid",
+    "dev",
+    "development",
+}
 
 
 def _is_train(record: Record) -> bool:
@@ -58,7 +67,10 @@ def detect_train_test_overlap(
                 related_source=train_record.source,
                 related_indices=[train_record.index],
                 similarity=1.0,
-                evidence={"split": test_record.split, "related_split": train_record.split},
+                evidence={
+                    "split": test_record.split,
+                    "related_split": train_record.split,
+                },
                 provenance=_pair_provenance(test_record, train_record),
             )
         )
@@ -124,7 +136,9 @@ def detect_temporal_leakage(
         return findings
     earliest_test = min(record.timestamp for record in test if record.timestamp)
     violating_train = [
-        record for record in train if record.timestamp and record.timestamp >= earliest_test
+        record
+        for record in train
+        if record.timestamp and record.timestamp >= earliest_test
     ]
     if not violating_train:
         return findings
@@ -142,11 +156,15 @@ def detect_temporal_leakage(
                 evidence={
                     "earliest_test_timestamp": earliest_test.isoformat(),
                     "violating_count": len(source_records),
-                    "violating_row_keys": [record.row_key for record in source_records[:maximum]],
+                    "violating_row_keys": [
+                        record.row_key for record in source_records[:maximum]
+                    ],
                 },
                 provenance={
                     "source_digest": source_records[0].source_digest,
-                    "records": [_provenance(record) for record in source_records[:maximum]],
+                    "records": [
+                        _provenance(record) for record in source_records[:maximum]
+                    ],
                 },
             )
         )
@@ -174,21 +192,25 @@ def detect_synthetic_duplication(
             max_bucket_size=max_bucket_size,
         )
         for cluster in clusters:
-            exact = len({record.fingerprint for record in cluster if record.fingerprint}) < len(
-                cluster
-            )
+            exact = len(
+                {record.fingerprint for record in cluster if record.fingerprint}
+            ) < len(cluster)
             findings.append(
                 Finding(
                     category="synthetic_duplication",
                     severity="medium" if exact else "low",
-                    message=("A normalized record cluster repeats within the same dataset source."),
+                    message=(
+                        "A normalized record cluster repeats within the same dataset source."
+                    ),
                     source=source,
                     record_indices=[record.index for record in cluster],
                     similarity=1.0 if exact else threshold,
                     evidence={
                         "cluster_size": len(cluster),
                         "duplicate_count": len(cluster) if exact else 0,
-                        "cluster_type": "exact_or_near_duplicate" if exact else "near_duplicate",
+                        "cluster_type": (
+                            "exact_or_near_duplicate" if exact else "near_duplicate"
+                        ),
                         "threshold": threshold,
                     },
                     provenance={

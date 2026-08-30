@@ -46,11 +46,21 @@ def _infer_split(record: Record) -> None:
     tokens = set(stem.split("_"))
     if tokens & {"train", "training"}:
         record.split = "train"
-    elif tokens & {"test", "testing", "eval", "evaluation", "valid", "validation", "dev"}:
+    elif tokens & {
+        "test",
+        "testing",
+        "eval",
+        "evaluation",
+        "valid",
+        "validation",
+        "dev",
+    }:
         record.split = "test"
 
 
-def _load_group(paths: list[str], options: ScanOptions) -> tuple[list[Record], list[SourceSummary]]:
+def _load_group(
+    paths: list[str], options: ScanOptions
+) -> tuple[list[Record], list[SourceSummary]]:
     records: list[Record] = []
     summaries: list[SourceSummary] = []
     for path in paths:

@@ -12,7 +12,11 @@ from contagio.normalize import fingerprint_text, normalize_text
 
 
 def record(
-    source: str, index: int, text: str, split: str | None = None, timestamp: str | None = None
+    source: str,
+    index: int,
+    text: str,
+    split: str | None = None,
+    timestamp: str | None = None,
 ) -> Record:
     return Record(
         source=source,

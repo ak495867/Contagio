@@ -22,7 +22,9 @@ def record(source: str, index: int, text: str) -> Record:
 def test_semantic_matches_uses_normalized_vector_scores(monkeypatch) -> None:
     class FakeModel:
         def encode(self, texts, **kwargs):
-            return np.asarray([[1.0, 0.0] if "cat" in text else [0.0, 1.0] for text in texts])
+            return np.asarray(
+                [[1.0, 0.0] if "cat" in text else [0.0, 1.0] for text in texts]
+            )
 
     monkeypatch.setattr(embeddings, "_load_model", lambda model_name: FakeModel())
     matches = semantic_matches(
