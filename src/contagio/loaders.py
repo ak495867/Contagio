@@ -84,8 +84,11 @@ def load_records(
     fields = sorted({str(key) for row in rows for key in row})
     records = []
     split_counts: dict[str, int] = {}
+    excluded_fields = {
+        field for field in (split_field, timestamp_field, row_id_field) if field
+    }
     selected_fields = text_fields or [
-        field for field in fields if field not in {split_field, timestamp_field}
+        field for field in fields if field not in excluded_fields
     ]
     for index, row in enumerate(rows):
         values = {str(key): value for key, value in row.items()}

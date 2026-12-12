@@ -6,7 +6,7 @@ The report exposes `exact_candidates`, `approximate_candidates`, and `approximat
 
 ## Clustering
 
-Within each source, approximate matches become edges in a union-find graph. Connected components with at least two records are emitted as synthetic-duplication clusters. Exact fingerprints determine whether a cluster is labeled `exact_or_near_duplicate`; otherwise it is labeled `near_duplicate`. Cluster provenance includes every source digest, row index, row key, and split value.
+Within each split bucket (including unlabeled records), approximate matches across input sources become edges in a symmetric union-find graph. Connected components with at least two records are emitted as synthetic-duplication clusters without double-reporting cross-split overlap. Exact fingerprints determine whether a cluster is labeled `exact_or_near_duplicate`; otherwise it is labeled `near_duplicate`. Cluster provenance includes every participating source, source digest, row index, row key, and split value.
 
 ## Semantic matching
 

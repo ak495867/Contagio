@@ -91,7 +91,12 @@ class ScanReport:
         }
 
     def counts_by_category(self) -> dict[str, int]:
-        counts: dict[str, int] = {}
-        for finding in self.findings:
-            counts[finding.category] = counts.get(finding.category, 0) + 1
-        return counts
+        return count_findings_by(self.findings, "category")
+
+
+def count_findings_by(findings: list[Finding], attribute: str) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for finding in findings:
+        value = str(getattr(finding, attribute))
+        counts[value] = counts.get(value, 0) + 1
+    return counts

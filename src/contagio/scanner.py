@@ -5,6 +5,8 @@ from pathlib import Path
 
 from . import __version__
 from .detectors import (
+    TEST_LABELS,
+    TRAIN_LABELS,
     detect_benchmark_contamination,
     detect_paraphrase_leakage,
     detect_semantic_benchmark_contamination,
@@ -15,7 +17,7 @@ from .detectors import (
 )
 from .loaders import load_records
 from .matching import MatchingStats
-from .models import Finding, Record, ScanReport, SourceSummary
+from .models import Finding, Record, ScanReport, SourceSummary, count_findings_by
 
 
 @dataclass(slots=True)
@@ -44,17 +46,9 @@ def _infer_split(record: Record) -> None:
         return
     stem = Path(record.source).stem.lower().replace("-", "_")
     tokens = set(stem.split("_"))
-    if tokens & {"train", "training"}:
+    if tokens & TRAIN_LABELS:
         record.split = "train"
-    elif tokens & {
-        "test",
-        "testing",
-        "eval",
-        "evaluation",
-        "valid",
-        "validation",
-        "dev",
-    }:
+    elif tokens & TEST_LABELS:
         record.split = "test"
 
 
@@ -93,7 +87,6 @@ def scan(
             records,
             effective_options.max_findings,
             stats=matching_stats,
-            max_bucket_size=effective_options.max_bucket_size,
         )
     )
     remaining = effective_options.max_findings - len(findings)
@@ -168,8 +161,8 @@ def scan(
         "input_records": len(records),
         "reference_records": len(references),
         "finding_count": len(findings),
-        "finding_counts": _count_categories(findings),
-        "severity_counts": _count_severities(findings),
+        "finding_counts": count_findings_by(findings, "category"),
+        "severity_counts": count_findings_by(findings, "severity"),
         "matching": matching_stats.to_dict(),
     }
     return ScanReport.create(
@@ -179,17 +172,3 @@ def scan(
         configuration=effective_options.to_dict(),
         version=__version__,
     )
-
-
-def _count_categories(findings: list[Finding]) -> dict[str, int]:
-    counts: dict[str, int] = {}
-    for finding in findings:
-        counts[finding.category] = counts.get(finding.category, 0) + 1
-    return counts
-
-
-def _count_severities(findings: list[Finding]) -> dict[str, int]:
-    counts: dict[str, int] = {}
-    for finding in findings:
-        counts[finding.severity] = counts.get(finding.severity, 0) + 1
-    return counts

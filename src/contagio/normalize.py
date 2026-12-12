@@ -3,18 +3,27 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import numbers
 import re
+import unicodedata
 from datetime import datetime, timezone
 from typing import Any
 
 _whitespace = re.compile(r"\s+")
 _nonword = re.compile(r"[^a-z0-9\s]")
+_WORD_CATEGORIES = {"L", "M", "N"}
+
+
+def _is_missing_scalar(value: Any) -> bool:
+    if value is None:
+        return True
+    if type(value).__name__ in {"NaTType", "NAType"}:
+        return True
+    return isinstance(value, numbers.Real) and not isinstance(value, bool) and math.isnan(value)
 
 
 def clean_text(value: Any) -> str:
-    if value is None:
-        return ""
-    if isinstance(value, float) and math.isnan(value):
+    if _is_missing_scalar(value):
         return ""
     if isinstance(value, bytes):
         return hashlib.sha256(value).hexdigest()
@@ -26,13 +35,19 @@ def clean_text(value: Any) -> str:
 
 
 def normalize_text(value: Any) -> str:
-    text = clean_text(value).lower()
-    text = _nonword.sub(" ", text)
-    return _whitespace.sub(" ", text).strip()
+    text = unicodedata.normalize("NFKC", clean_text(value)).casefold()
+    if text.isascii():
+        cleaned = _nonword.sub(" ", text)
+    else:
+        cleaned = "".join(
+            char if unicodedata.category(char)[0] in _WORD_CATEGORIES else " "
+            for char in text
+        )
+    return _whitespace.sub(" ", cleaned).strip()
 
 
 def combine_text(values: dict[str, Any], fields: list[str] | None = None) -> str:
-    selected = fields or list(values)
+    selected = list(values) if fields is None else fields
     parts = [normalize_text(values.get(field)) for field in selected]
     return " ".join(part for part in parts if part)
 
@@ -41,17 +56,27 @@ def fingerprint_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def ensure_utc(value: datetime) -> datetime:
+    if value.tzinfo is None or value.tzinfo.utcoffset(value) is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value
+
+
 def parse_timestamp(value: Any) -> datetime | None:
-    if value is None or value == "":
+    if value == "" or _is_missing_scalar(value):
         return None
     if isinstance(value, datetime):
-        return value
+        if hasattr(value, "to_pydatetime"):
+            value = value.to_pydatetime()
+            if type(value).__name__ == "NaTType":
+                return None
+        return ensure_utc(value)
     text = clean_text(value).strip()
     if not text:
         return None
     try:
         parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
-        return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+        return ensure_utc(parsed)
     except ValueError:
         return None
 

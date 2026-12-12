@@ -3,7 +3,6 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
-from itertools import combinations
 
 from .models import Record
 from .similarity import similarity
@@ -81,6 +80,7 @@ def approximate_matches(
     stats: MatchingStats | None = None,
     shingle_size: int = 3,
     max_bucket_size: int = 200,
+    symmetric: bool = False,
 ) -> list[tuple[Record, Record, float]]:
     right_records = list(right)
     shingle_index = build_shingle_index(right_records, shingle_size)
@@ -90,10 +90,15 @@ def approximate_matches(
         for shingle in token_shingles(record.text, shingle_size):
             bucket = shingle_index.get(shingle, [])
             if len(bucket) <= max_bucket_size:
-                buckets.update(shingle for shingle in [shingle])
+                buckets.add(shingle)
         bucket_records: dict[tuple[str, int], Record] = {}
         for shingle in buckets:
             for match in shingle_index.get(shingle, []):
+                if symmetric and (record.source, record.index) >= (
+                    match.source,
+                    match.index,
+                ):
+                    continue
                 bucket_records[(match.source, match.index)] = match
         for match in bucket_records.values():
             key = (record.source, record.index, match.source, match.index)
@@ -148,28 +153,22 @@ def cluster_records(
         stats=stats,
         shingle_size=shingle_size,
         max_bucket_size=max_bucket_size,
+        symmetric=True,
     )
     keys = [(record.source, record.index) for record in records]
     union_find = UnionFind(keys)
     for left, right, _ in matches:
-        if left.source != right.source or left.index != right.index:
-            union_find.union((left.source, left.index), (right.source, right.index))
+        union_find.union((left.source, left.index), (right.source, right.index))
     grouped: dict[tuple[str, int], list[Record]] = defaultdict(list)
     for record in records:
         grouped[union_find.find((record.source, record.index))].append(record)
-    clusters = [group for group in grouped.values() if len(group) > 1]
+    clusters = [
+        sorted(group, key=lambda item: (item.source, item.index))
+        for group in grouped.values()
+        if len(group) > 1
+    ]
+    clusters.sort(key=lambda group: (group[0].source, group[0].index))
     if stats:
         stats.clusters += len(clusters)
         stats.clustered_records += sum(len(group) for group in clusters)
     return clusters
-
-
-def pairwise_blocks(
-    records: list[Record], block_size: int = 1000
-) -> Iterable[list[Record]]:
-    for start in range(0, len(records), block_size):
-        yield records[start : start + block_size]
-
-
-def count_unique_pairs(records: list[Record]) -> int:
-    return sum(1 for _ in combinations(records, 2))

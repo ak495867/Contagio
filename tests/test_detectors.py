@@ -88,3 +88,44 @@ def test_benchmark_contamination_detects_exact_reference_matches() -> None:
     )
     assert findings[0].category == "benchmark_contamination"
     assert findings[0].similarity == 1.0
+
+
+def test_temporal_leakage_handles_mixed_naive_and_aware_datetimes() -> None:
+    findings = detect_temporal_leakage(
+        [
+            record("data.jsonl", 0, "train", "train", "2025-01-03T00:00:00"),
+            record("data.jsonl", 1, "test", "test", "2025-01-02T00:00:00+00:00"),
+        ],
+        10,
+    )
+    assert len(findings) == 1
+    assert findings[0].category == "temporal_leakage"
+
+
+def test_synthetic_duplication_skips_cross_split_overlap() -> None:
+    findings = detect_synthetic_duplication(
+        [
+            record("data.jsonl", 0, "shared example", "train"),
+            record("data.jsonl", 1, "shared example", "test"),
+        ],
+        0.96,
+        10,
+    )
+    assert findings == []
+
+
+def test_synthetic_duplication_clusters_across_sources_within_same_split() -> None:
+    findings = detect_synthetic_duplication(
+        [
+            record("train_a.jsonl", 0, "repeated prompt", "train"),
+            record("train_b.jsonl", 2, "repeated prompt", "train"),
+        ],
+        0.96,
+        10,
+    )
+    assert len(findings) == 1
+    assert findings[0].source == "train_a.jsonl"
+    assert findings[0].record_indices == [0]
+    assert findings[0].related_source == "train_b.jsonl"
+    assert findings[0].related_indices == [2]
+    assert findings[0].evidence["sources"] == ["train_a.jsonl", "train_b.jsonl"]

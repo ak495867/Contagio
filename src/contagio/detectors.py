@@ -5,6 +5,7 @@ from collections import defaultdict
 from .embeddings import semantic_matches
 from .matching import MatchingStats, approximate_matches, cluster_records, exact_matches
 from .models import Finding, Record
+from .normalize import ensure_utc
 
 TRAIN_LABELS = {"train", "training"}
 TEST_LABELS = {
@@ -45,11 +46,18 @@ def _pair_provenance(left: Record, right: Record) -> dict[str, object]:
     return {"left": _provenance(left), "right": _provenance(right)}
 
 
+def _split_bucket(record: Record) -> str:
+    if _is_train(record):
+        return "train"
+    if _is_test(record):
+        return "test"
+    return record.split or ""
+
+
 def detect_train_test_overlap(
     records: list[Record],
     maximum: int,
     stats: MatchingStats | None = None,
-    max_bucket_size: int = 200,
 ) -> list[Finding]:
     findings: list[Finding] = []
     train = [record for record in records if _is_train(record)]
@@ -134,11 +142,13 @@ def detect_temporal_leakage(
     test = [record for record in records if _is_test(record) and record.timestamp]
     if not train or not test:
         return findings
-    earliest_test = min(record.timestamp for record in test if record.timestamp)
+    earliest_test = min(
+        ensure_utc(record.timestamp) for record in test if record.timestamp
+    )
     violating_train = [
         record
         for record in train
-        if record.timestamp and record.timestamp >= earliest_test
+        if record.timestamp and ensure_utc(record.timestamp) >= earliest_test
     ]
     if not violating_train:
         return findings
@@ -180,30 +190,68 @@ def detect_synthetic_duplication(
     shingle_size: int = 3,
 ) -> list[Finding]:
     findings: list[Finding] = []
-    by_source: dict[str, list[Record]] = defaultdict(list)
+    by_split: dict[str, list[Record]] = defaultdict(list)
     for record in records:
-        by_source[record.source].append(record)
-    for source, source_records in by_source.items():
+        by_split[_split_bucket(record)].append(record)
+    for split_bucket in sorted(by_split):
         clusters = cluster_records(
-            source_records,
+            by_split[split_bucket],
             threshold,
             stats=stats,
             shingle_size=shingle_size,
             max_bucket_size=max_bucket_size,
         )
         for cluster in clusters:
-            exact = len(
-                {record.fingerprint for record in cluster if record.fingerprint}
-            ) < len(cluster)
+            fingerprints = [record.fingerprint for record in cluster if record.fingerprint]
+            exact = len(fingerprints) > 1 and len(set(fingerprints)) < len(fingerprints)
+            sources = sorted({record.source for record in cluster})
+            primary_source = cluster[0].source
+            if len(sources) == 1:
+                record_indices = [record.index for record in cluster]
+                related_source = None
+                related_indices: list[int] = []
+                message = "A normalized record cluster repeats within the same dataset source."
+                provenance: dict[str, object] = {
+                    "source_digest": cluster[0].source_digest,
+                    "records": [_provenance(record) for record in cluster],
+                }
+            else:
+                other_sources = [
+                    source for source in sources if source != primary_source
+                ]
+                record_indices = [
+                    record.index
+                    for record in cluster
+                    if record.source == primary_source
+                ]
+                related_source = other_sources[0] if len(other_sources) == 1 else None
+                related_indices = (
+                    [
+                        record.index
+                        for record in cluster
+                        if record.source == related_source
+                    ]
+                    if related_source is not None
+                    else []
+                )
+                message = (
+                    "A normalized record cluster repeats across multiple dataset sources."
+                )
+                provenance = {
+                    "source_digests": sorted(
+                        {record.source_digest for record in cluster}
+                    ),
+                    "records": [_provenance(record) for record in cluster],
+                }
             findings.append(
                 Finding(
                     category="synthetic_duplication",
                     severity="medium" if exact else "low",
-                    message=(
-                        "A normalized record cluster repeats within the same dataset source."
-                    ),
-                    source=source,
-                    record_indices=[record.index for record in cluster],
+                    message=message,
+                    source=primary_source,
+                    record_indices=record_indices,
+                    related_source=related_source,
+                    related_indices=related_indices,
                     similarity=1.0 if exact else threshold,
                     evidence={
                         "cluster_size": len(cluster),
@@ -212,11 +260,10 @@ def detect_synthetic_duplication(
                             "exact_or_near_duplicate" if exact else "near_duplicate"
                         ),
                         "threshold": threshold,
+                        "split": split_bucket or None,
+                        "sources": sources,
                     },
-                    provenance={
-                        "source_digest": cluster[0].source_digest,
-                        "records": [_provenance(record) for record in cluster],
-                    },
+                    provenance=provenance,
                 )
             )
             if _limit(findings, maximum):

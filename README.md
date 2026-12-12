@@ -11,12 +11,12 @@ Contagio is a command-line dataset contamination microscope for machine-learning
 | Train/test overlap | Identical normalized text across train and evaluation-style splits | High |
 | Paraphrase leakage | High-similarity text crossing train and evaluation-style splits | Medium |
 | Temporal leakage | Training timestamps at or after the earliest evaluation timestamp | High |
-| Synthetic duplication | Exact or highly similar repetition within one source file | Medium or low |
+| Synthetic duplication | Exact or highly similar repetition within the same split (or unlabeled records) | Medium or low |
 | Benchmark contamination | Exact or highly similar matches against supplied reference files | High or medium |
 | Semantic leakage | Optional embedding-near matches across train and evaluation splits | Medium |
 | Semantic benchmark contamination | Optional embedding-near matches against reference datasets | Medium |
 
-Contagio accepts any number of input files. Split labels can come from a column such as `split`, or can be inferred from filenames containing tokens such as `train`, `test`, `eval`, `validation`, or `dev`. Timestamp checks require an explicit timestamp column.
+Contagio accepts any number of input files. Split labels can come from a column such as `split`, or can be inferred from filenames containing tokens such as `train`, `test`, `eval`, `validation`, `dev`, or `development`. Timestamp checks require an explicit timestamp column.
 
 ## Installation
 
@@ -34,7 +34,7 @@ Parquet support is included through the `pandas` and `pyarrow` dependencies. Sem
 
 Contagio uses a staged matching pipeline rather than comparing every record with every other record. Exact overlap uses a fingerprint index. Approximate matching uses token shingles to generate only records that share lexical evidence, skips oversized buckets, and then applies fuzzy similarity to the bounded candidate set. The report records candidate counts and comparisons so reviewers can see how much work the scan performed.
 
-Within-source near duplicates are grouped with union-find clustering. A cluster finding contains all participating row indices, the cluster type, the configured threshold, and the stable row keys for each member. This makes repeated templates and synthetic duplication easier to review than a flat list of pairwise matches.
+Near duplicates within the same split (or unlabeled records) are grouped across input files with union-find clustering. A cluster finding contains the participating row indices, the cluster type, the configured threshold, the participating sources, and the stable row keys for each member. This makes repeated templates and synthetic duplication easier to review than a flat list of pairwise matches, without double-reporting cross-split overlap.
 
 Semantic matching is opt-in through `--semantic-model`. Contagio lazily loads the selected SentenceTransformers model, normalizes vectors, retrieves top-k cosine neighbors, and records the model name, threshold, rank, and score in each semantic finding. No model is downloaded or invoked unless the option is supplied.
 
@@ -81,7 +81,7 @@ The command exits with code `0` when the scan completes without reaching the sel
 | Comma-separated values | `.csv` | A header row followed by records |
 | Apache Parquet | `.parquet` | A tabular Parquet dataset readable by pandas |
 
-By default, all fields contribute to normalized text. Use repeated `--text-field` options to restrict comparison to selected fields. Normalization lowercases text, removes punctuation, collapses whitespace, serializes structured values deterministically, and fingerprints the result with SHA-256.
+By default, all fields except `--split-field`, `--timestamp-field`, and `--row-id-field` contribute to normalized text. Use repeated `--text-field` options to restrict comparison to selected fields. Normalization applies Unicode NFKC compatibility normalization, casefolds text, replaces punctuation and symbols with whitespace while keeping Unicode letters, combining marks, and digits, collapses whitespace, serializes structured values deterministically, and fingerprints the result with SHA-256.
 
 ## CLI reference
 
@@ -94,7 +94,7 @@ By default, all fields contribute to normalized text. Use repeated `--text-field
 | `--timestamp-field` | Column containing ISO-8601 timestamps |
 | `--row-id-field` | Column used as a stable row identifier in provenance |
 | `--paraphrase-threshold` | Train/test similarity threshold from `0` to `1` |
-| `--duplicate-threshold` | Within-source similarity threshold from `0` to `1` |
+| `--duplicate-threshold` | Same-split similarity threshold from `0` to `1` |
 | `--benchmark-threshold` | Reference similarity threshold from `0` to `1` |
 | `--max-findings` | Maximum findings emitted |
 | `--shingle-size` | Token shingle size used for approximate candidate generation |
@@ -129,6 +129,8 @@ Contagio/
 ├── .github/workflows/ci.yml
 ├── LICENSE
 ├── README.md
+├── docs/
+│   └── advanced-engine.md
 ├── pyproject.toml
 ├── src/contagio/
 │   ├── __init__.py
@@ -146,8 +148,11 @@ Contagio/
     ├── fixtures/
     ├── test_cli.py
     ├── test_detectors.py
+    ├── test_embeddings.py
     ├── test_loaders.py
-    └── test_normalize.py
+    ├── test_matching.py
+    ├── test_normalize.py
+    └── test_provenance.py
 ```
 
 ## License

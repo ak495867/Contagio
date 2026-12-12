@@ -67,7 +67,7 @@ def run(
             "--duplicate-threshold",
             min=0.0,
             max=1.0,
-            help="Similarity threshold for within-source repeated records.",
+            help="Similarity threshold for repeated records within the same split.",
         ),
     ] = 0.96,
     benchmark_threshold: Annotated[
@@ -185,13 +185,14 @@ def run(
     except (FileNotFoundError, ValueError, RuntimeError, json.JSONDecodeError) as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(code=1) from None
-    rendered = render_report(report.to_dict(), output_format)
+    report_payload = report.to_dict()
+    rendered = render_report(report_payload, output_format)
     if output:
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(rendered, encoding="utf-8")
     else:
         typer.echo(rendered, nl=not rendered.endswith("\n"))
-    if fail_on and _has_threshold_finding(report.to_dict()["findings"], fail_on):
+    if fail_on and _has_threshold_finding(report_payload["findings"], fail_on):
         raise typer.Exit(code=2)
 
 

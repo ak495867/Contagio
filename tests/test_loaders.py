@@ -38,3 +38,33 @@ def test_parquet_loader_supports_tabular_data(tmp_path) -> None:
     records, summary = load_records(path, split_field="split")
     assert records[0].text == "alpha"
     assert summary.format == "parquet"
+
+
+def test_loader_excludes_row_id_field_from_default_text(tmp_path) -> None:
+    path = tmp_path / "data.jsonl"
+    path.write_text(
+        '{"id": "row-1", "text": "same text"}\n{"id": "row-2", "text": "same text"}\n',
+        encoding="utf-8",
+    )
+    records, _ = load_records(path, row_id_field="id")
+    assert records[0].text == "same text"
+    assert records[1].text == "same text"
+    assert records[0].fingerprint == records[1].fingerprint
+    assert [record.row_key for record in records] == ["row-1", "row-2"]
+
+
+def test_parquet_loader_handles_nat_timestamps(tmp_path) -> None:
+    pd = pytest.importorskip("pandas")
+    pytest.importorskip("pyarrow")
+    path = tmp_path / "timed.parquet"
+    frame = pd.DataFrame(
+        [
+            {"text": "alpha", "created_at": pd.Timestamp("2025-01-01")},
+            {"text": "beta", "created_at": pd.NaT},
+        ]
+    )
+    frame.to_parquet(path)
+    records, _ = load_records(path, timestamp_field="created_at")
+    assert records[0].timestamp is not None
+    assert records[0].timestamp.tzinfo is not None
+    assert records[1].timestamp is None

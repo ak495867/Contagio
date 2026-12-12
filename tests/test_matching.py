@@ -73,5 +73,25 @@ def test_clustering_connects_near_duplicate_records() -> None:
         shingle_size=2,
     )
     assert [[item.index for item in cluster] for cluster in clusters] == [[0, 1]]
+    assert stats.approximate_candidates == 1
+    assert stats.approximate_comparisons == 1
     assert stats.clusters == 1
     assert stats.clustered_records == 2
+
+
+def test_clustering_across_sources_avoids_symmetric_rework() -> None:
+    stats = MatchingStats()
+    clusters = cluster_records(
+        [
+            record("b.jsonl", 1, "the small red car moves fast"),
+            record("a.jsonl", 0, "the small red car moves quickly"),
+        ],
+        0.7,
+        stats,
+        shingle_size=2,
+    )
+    assert [[(item.source, item.index) for item in cluster] for cluster in clusters] == [
+        [("a.jsonl", 0), ("b.jsonl", 1)]
+    ]
+    assert stats.approximate_candidates == 1
+    assert stats.approximate_comparisons == 1
