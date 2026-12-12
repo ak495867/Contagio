@@ -1,8 +1,10 @@
+import gzip
 import json
 
 import pytest
 
-from contagio.loaders import load_records
+from contagio.loaders import expand_input_paths, load_records
+from contagio.normalize import fingerprint_text
 
 
 def test_json_loader_supports_arrays(tmp_path) -> None:
@@ -68,3 +70,58 @@ def test_parquet_loader_handles_nat_timestamps(tmp_path) -> None:
     assert records[0].timestamp is not None
     assert records[0].timestamp.tzinfo is not None
     assert records[1].timestamp is None
+
+
+def test_gzip_jsonl_and_csv_loaders(tmp_path) -> None:
+    jsonl_gz = tmp_path / "train.jsonl.gz"
+    with gzip.open(jsonl_gz, "wt", encoding="utf-8") as handle:
+        handle.write('{"text": "alpha"}\n')
+    records, summary = load_records(jsonl_gz)
+    assert summary.format == "jsonl"
+    assert records[0].text == "alpha"
+
+    csv_gz = tmp_path / "test.csv.gz"
+    with gzip.open(csv_gz, "wt", encoding="utf-8", newline="") as handle:
+        handle.write("text,split\nbeta,test\n")
+    csv_records, csv_summary = load_records(csv_gz, split_field="split")
+    assert csv_summary.format == "csv"
+    assert csv_records[0].split == "test"
+
+
+def test_arrow_ipc_loader_and_path_expansion(tmp_path) -> None:
+    pa = pytest.importorskip("pyarrow")
+    import pyarrow.ipc as ipc
+
+    arrow_path = tmp_path / "shard.arrow"
+    table = pa.table({"text": ["alpha", "beta"], "split": ["train", "test"]})
+    with pa.OSFile(str(arrow_path), "wb") as sink:
+        with ipc.new_file(sink, table.schema) as writer:
+            writer.write_table(table)
+    (tmp_path / "notes.txt").write_text("ignore me", encoding="utf-8")
+    expanded = expand_input_paths([str(tmp_path)])
+    assert expanded == [str(arrow_path.resolve())]
+    records, summary = load_records(arrow_path, split_field="split")
+    assert summary.format == "arrow"
+    assert [record.text for record in records] == ["alpha", "beta"]
+
+
+def test_loader_filters_short_and_ignored_records_and_keeps_snippets(tmp_path) -> None:
+    path = tmp_path / "data.jsonl"
+    path.write_text(
+        '{"text": "yes"}\n'
+        '{"text": "Boilerplate header line"}\n'
+        '{"text": "Actual training question with enough tokens"}\n',
+        encoding="utf-8",
+    )
+    ignored = {fingerprint_text("boilerplate header line")}
+    records, summary = load_records(
+        path,
+        min_tokens=3,
+        ignore_fingerprints=ignored,
+        include_snippets=True,
+        max_snippet_chars=24,
+    )
+    assert summary.filtered_records == 2
+    assert [record.text_eligible for record in records] == [False, False, True]
+    assert records[2].snippet.endswith("...")
+    assert len(records[2].snippet) <= 24

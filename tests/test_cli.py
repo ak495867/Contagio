@@ -86,3 +86,67 @@ def test_cli_detects_cross_file_same_split_synthetic_duplication(tmp_path) -> No
     finding = payload["findings"][0]
     assert len(finding["evidence"]["sources"]) == 2
     assert len(finding["provenance"]["records"]) == 2
+
+
+def test_max_findings_prioritizes_high_severity_and_computes_rates(tmp_path) -> None:
+    train = tmp_path / "train.jsonl"
+    test = tmp_path / "test.jsonl"
+    reference = tmp_path / "benchmark.jsonl"
+    train.write_text(
+        '{"text": "duplicate train prompt one"}\n'
+        '{"text": "duplicate train prompt one"}\n'
+        '{"text": "benchmark exact leak item"}\n',
+        encoding="utf-8",
+    )
+    test.write_text(
+        '{"text": "clean eval item"}\n'
+        '{"text": "benchmark exact leak item"}\n',
+        encoding="utf-8",
+    )
+    reference.write_text('{"text": "benchmark exact leak item"}\n', encoding="utf-8")
+    report = scan(
+        [str(train), str(test)],
+        [str(reference)],
+        options=ScanOptions(max_findings=2),
+    )
+    assert len(report.findings) == 2
+    assert all(finding.severity == "high" for finding in report.findings)
+    assert report.metrics["contamination"]["test_records"] == 2
+    assert report.metrics["contamination"]["test_contamination_rate"] == 0.5
+    assert report.metrics["timings"]["total_seconds"] >= 0.0
+
+
+def test_cli_supports_custom_labels_min_tokens_and_partial_mode(tmp_path) -> None:
+    data = tmp_path / "data.jsonl"
+    data.write_text(
+        '{"prompt": "yes", "split": "sft"}\n'
+        '{"prompt": "yes", "split": "holdout"}\n'
+        '{"prompt": "System: explain quantum tunneling in simple words please", "split": "sft"}\n'
+        '{"prompt": "explain quantum tunneling in simple words please", "split": "holdout"}\n',
+        encoding="utf-8",
+    )
+    runner = CliRunner()
+    result = runner.invoke(
+        app,
+        [
+            "--input",
+            str(data),
+            "--split-field",
+            "split",
+            "--train-label",
+            "sft",
+            "--test-label",
+            "holdout",
+            "--min-tokens",
+            "2",
+            "--similarity-mode",
+            "partial",
+            "--paraphrase-threshold",
+            "0.95",
+        ],
+    )
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert "train_test_overlap" not in payload["metrics"]["finding_counts"]
+    assert payload["metrics"]["finding_counts"]["paraphrase_leakage"] == 1
+    assert payload["metrics"]["contamination"]["filtered_records"] == 2

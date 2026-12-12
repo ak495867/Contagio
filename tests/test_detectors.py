@@ -2,6 +2,7 @@ from datetime import datetime
 
 from contagio.detectors import (
     detect_benchmark_contamination,
+    detect_ngram_contamination,
     detect_paraphrase_leakage,
     detect_synthetic_duplication,
     detect_temporal_leakage,
@@ -17,15 +18,24 @@ def record(
     text: str,
     split: str | None = None,
     timestamp: str | None = None,
+    key_text: str = "",
+    group_key: str | None = None,
+    snippet: str = "",
 ) -> Record:
+    normalized = normalize_text(text)
+    normalized_key = normalize_text(key_text) if key_text else ""
     return Record(
         source=source,
         index=index,
         values={"text": text},
-        text=normalize_text(text),
-        fingerprint=fingerprint_text(normalize_text(text)),
+        text=normalized,
+        fingerprint=fingerprint_text(normalized),
         split=split,
         timestamp=datetime.fromisoformat(timestamp) if timestamp else None,
+        key_text=normalized_key,
+        key_fingerprint=fingerprint_text(normalized_key) if normalized_key else "",
+        group_key=group_key,
+        snippet=snippet,
     )
 
 
@@ -129,3 +139,66 @@ def test_synthetic_duplication_clusters_across_sources_within_same_split() -> No
     assert findings[0].related_source == "train_b.jsonl"
     assert findings[0].related_indices == [2]
     assert findings[0].evidence["sources"] == ["train_a.jsonl", "train_b.jsonl"]
+
+
+def test_key_field_overlap_and_snippets() -> None:
+    findings = detect_train_test_overlap(
+        [
+            record(
+                "data.jsonl",
+                0,
+                "what is two plus two four",
+                "train",
+                key_text="what is two plus two",
+                snippet="what is two plus two | four",
+            ),
+            record(
+                "data.jsonl",
+                1,
+                "what is two plus two five",
+                "test",
+                key_text="what is two plus two",
+                snippet="what is two plus two | five",
+            ),
+        ],
+        10,
+        include_snippets=True,
+    )
+    assert len(findings) == 1
+    assert findings[0].evidence["match_scope"] == "key_fields"
+    assert findings[0].evidence["left_snippet"] == "what is two plus two | five"
+    assert findings[0].evidence["right_snippet"] == "what is two plus two | four"
+
+
+def test_grouped_temporal_leakage_catches_per_entity_future_training() -> None:
+    findings = detect_temporal_leakage(
+        [
+            record("data.jsonl", 0, "u1 test", "test", "2025-01-01T00:00:00Z", group_key="u1"),
+            record("data.jsonl", 1, "u1 train", "train", "2024-12-31T00:00:00Z", group_key="u1"),
+            record("data.jsonl", 2, "u2 test", "test", "2025-01-05T00:00:00Z", group_key="u2"),
+            record("data.jsonl", 3, "u2 train", "train", "2025-01-06T00:00:00Z", group_key="u2"),
+        ],
+        10,
+    )
+    assert len(findings) == 1
+    assert findings[0].evidence["group_key"] == "u2"
+    assert findings[0].record_indices == [3]
+
+
+def test_ngram_and_benchmark_split_filtering() -> None:
+    bench_prompt = "solve the quadratic equation for all real roots"
+    findings = detect_ngram_contamination(
+        [
+            record("train.jsonl", 0, f"prefix {bench_prompt} suffix", "train"),
+            record("test.jsonl", 0, f"other {bench_prompt} tail", "test"),
+        ],
+        [record("ref.jsonl", 0, bench_prompt)],
+        ngram_size=5,
+        threshold=0.8,
+        maximum=10,
+        benchmark_splits={"train"},
+    )
+    assert len(findings) == 1
+    assert findings[0].source == "train.jsonl"
+    assert findings[0].evidence["scope"] == "benchmark"
+    assert findings[0].evidence["split"] == "train"

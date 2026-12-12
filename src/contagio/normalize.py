@@ -52,6 +52,26 @@ def combine_text(values: dict[str, Any], fields: list[str] | None = None) -> str
     return " ".join(part for part in parts if part)
 
 
+def make_snippet(
+    values: dict[str, Any],
+    fields: list[str] | None = None,
+    max_chars: int = 160,
+) -> str:
+    if max_chars <= 0:
+        return ""
+    selected = list(values) if fields is None else fields
+    parts = [
+        _whitespace.sub(" ", clean_text(values.get(field))).strip()
+        for field in selected
+    ]
+    joined = " | ".join(part for part in parts if part)
+    if len(joined) <= max_chars:
+        return joined
+    if max_chars <= 3:
+        return joined[:max_chars]
+    return f"{joined[: max_chars - 3].rstrip()}..."
+
+
 def fingerprint_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 

@@ -2,11 +2,13 @@ from contagio.matching import (
     MatchingStats,
     approximate_matches,
     cluster_records,
+    containment_matches,
     exact_matches,
     token_shingles,
 )
 from contagio.models import Record
 from contagio.normalize import fingerprint_text, normalize_text
+from contagio.similarity import batch_similarities, similarity
 
 
 def record(source: str, index: int, text: str) -> Record:
@@ -95,3 +97,55 @@ def test_clustering_across_sources_avoids_symmetric_rework() -> None:
     ]
     assert stats.approximate_candidates == 1
     assert stats.approximate_comparisons == 1
+
+
+def test_similarity_modes_and_batch_scoring() -> None:
+    prompt = "what is the capital of france"
+    wrapped = f"system prompt follow rules {prompt} answer carefully"
+    assert similarity(prompt, wrapped, mode="partial") == 1.0
+    assert similarity(prompt, wrapped, mode="max") == 1.0
+    rights = [wrapped if idx == 17 else f"unrelated text {idx}" for idx in range(20)]
+    hits = batch_similarities(prompt, rights, threshold=0.9, mode="partial")
+    assert hits == [(17, 1.0)]
+
+
+def test_char_shingles_recover_short_paraphrases_without_token_shingle_overlap() -> None:
+    left = [record("test.jsonl", 0, "the quick brown fox jumps high")]
+    right = [record("train.jsonl", 0, "a fast brown fox leaps high")]
+    without_chars = approximate_matches(left, right, threshold=0.6, shingle_size=3)
+    with_chars = approximate_matches(
+        left, right, threshold=0.6, shingle_size=3, char_shingle_size=4
+    )
+    assert without_chars == []
+    assert len(with_chars) == 1
+
+
+def test_containment_matches_and_max_bucket_size() -> None:
+    left = [
+        record("bench.jsonl", 0, "compute the exact eigenvalue of matrix"),
+    ]
+    right = [
+        record(
+            "train.jsonl",
+            0,
+            "instruction please compute the exact eigenvalue of matrix before returning",
+        ),
+        record("train.jsonl", 1, "completely different topic"),
+    ]
+    stats = MatchingStats()
+    hits = containment_matches(left, right, ngram_size=4, min_containment=0.8, stats=stats)
+    assert len(hits) == 1
+    assert hits[0][2] == 1.0
+    assert stats.ngram_candidates == 1
+
+    bucket_records = [
+        record("train.jsonl", idx, "common shared phrase across rows") for idx in range(4)
+    ]
+    skipped = approximate_matches(
+        [record("test.jsonl", 0, "common shared phrase across rows")],
+        bucket_records,
+        threshold=0.8,
+        shingle_size=2,
+        max_bucket_size=2,
+    )
+    assert skipped == []

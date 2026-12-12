@@ -9,13 +9,23 @@ from typing import Any
 class Record:
     source: str
     index: int
-    values: dict[str, Any]
-    text: str
-    fingerprint: str
+    values: dict[str, Any] = field(default_factory=dict)
+    text: str = ""
+    fingerprint: str = ""
     source_digest: str = ""
     row_key: str = ""
     split: str | None = None
     timestamp: datetime | None = None
+    key_text: str = ""
+    key_fingerprint: str = ""
+    group_key: str | None = None
+    snippet: str = ""
+    token_count: int = 0
+    text_eligible: bool = True
+
+    def __post_init__(self) -> None:
+        if not self.token_count and self.text:
+            self.token_count = len(self.text.split())
 
 
 @dataclass(slots=True)
@@ -45,6 +55,7 @@ class SourceSummary:
     source_digest: str = ""
     size_bytes: int = 0
     row_id_field: str | None = None
+    filtered_records: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

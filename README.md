@@ -1,6 +1,6 @@
 # Contagio
 
-Contagio is a command-line dataset contamination microscope for machine-learning datasets. It scans JSON, JSONL, CSV, and Parquet files for train/test overlap, paraphrase leakage, temporal leakage, synthetic duplication, and benchmark contamination against explicitly supplied reference datasets.
+Contagio is a command-line dataset contamination microscope for machine-learning datasets. It scans JSON, JSONL, CSV, Parquet, and Arrow IPC files (including `.gz` compressed text formats, directories, and globs) for train/test overlap, paraphrase leakage, n-gram containment, temporal leakage, synthetic duplication, and benchmark contamination against explicitly supplied reference datasets.
 
 > Contagio is an evidence generator. A finding identifies a suspicious relationship between records; it does not by itself establish intent, provenance, or scientific invalidity.
 
@@ -10,13 +10,14 @@ Contagio is a command-line dataset contamination microscope for machine-learning
 | --- | --- | --- |
 | Train/test overlap | Identical normalized text across train and evaluation-style splits | High |
 | Paraphrase leakage | High-similarity text crossing train and evaluation-style splits | Medium |
-| Temporal leakage | Training timestamps at or after the earliest evaluation timestamp | High |
+| Temporal leakage | Training timestamps at or after the earliest evaluation timestamp (globally or per `--group-field`) | High |
 | Synthetic duplication | Exact or highly similar repetition within the same split (or unlabeled records) | Medium or low |
 | Benchmark contamination | Exact or highly similar matches against supplied reference files | High or medium |
+| N-gram contamination | Contiguous token n-gram containment across splits or reference files (`--ngram-size`) | High or medium |
 | Semantic leakage | Optional embedding-near matches across train and evaluation splits | Medium |
 | Semantic benchmark contamination | Optional embedding-near matches against reference datasets | Medium |
 
-Contagio accepts any number of input files. Split labels can come from a column such as `split`, or can be inferred from filenames containing tokens such as `train`, `test`, `eval`, `validation`, `dev`, or `development`. Timestamp checks require an explicit timestamp column.
+Contagio accepts any number of input files, directories, or glob patterns. Split labels can come from a column such as `split` (extended via `--train-label` / `--test-label`), or can be inferred from filenames containing tokens such as `train`, `test`, `eval`, `validation`, `dev`, or `development`. Timestamp checks require an explicit timestamp column.
 
 ## Installation
 
@@ -76,40 +77,56 @@ The command exits with code `0` when the scan completes without reaching the sel
 
 | Format | Extension | Expected structure |
 | --- | --- | --- |
-| JSON | `.json` | One object, an array of objects, or an object containing a `data` array |
-| JSON Lines | `.jsonl`, `.ndjson` | One JSON object per non-empty line |
-| Comma-separated values | `.csv` | A header row followed by records |
-| Apache Parquet | `.parquet` | A tabular Parquet dataset readable by pandas |
+| JSON | `.json`, `.json.gz` | One object, an array of objects, or an object containing a `data` array |
+| JSON Lines | `.jsonl`, `.ndjson`, `.jsonl.gz`, `.ndjson.gz` | One JSON object per non-empty line |
+| Comma-separated values | `.csv`, `.csv.gz` | A header row followed by records |
+| Apache Parquet | `.parquet` | A tabular Parquet dataset streamed with PyArrow |
+| Apache Arrow IPC | `.arrow`, `.ipc` | An Arrow IPC file or stream readable by PyArrow |
 
-By default, all fields except `--split-field`, `--timestamp-field`, and `--row-id-field` contribute to normalized text. Use repeated `--text-field` options to restrict comparison to selected fields. Normalization applies Unicode NFKC compatibility normalization, casefolds text, replaces punctuation and symbols with whitespace while keeping Unicode letters, combining marks, and digits, collapses whitespace, serializes structured values deterministically, and fingerprints the result with SHA-256.
+By default, all fields except `--split-field`, `--timestamp-field`, `--row-id-field`, and `--group-field` contribute to normalized text. Use repeated `--text-field` options to restrict comparison to selected fields, or `--key-field` to match prompt/question fields independently without dilution. Normalization applies Unicode NFKC compatibility normalization, casefolds text, replaces punctuation and symbols with whitespace while keeping Unicode letters, combining marks, and digits, collapses whitespace, serializes structured values deterministically, and fingerprints the result with SHA-256.
 
 ## CLI reference
 
 | Option | Purpose |
 | --- | --- |
-| `--input`, `-i` | Input dataset path; repeat for multiple datasets |
-| `--reference`, `-r` | Benchmark reference path; repeat for multiple references |
+| `--input`, `-i` | Input dataset path, directory, or glob; repeat for multiple inputs |
+| `--reference`, `-r` | Benchmark reference path, directory, or glob; repeat for multiple references |
+| `--config`, `-c` | TOML config file (auto-discovers `.contagio.toml`, `contagio.toml`, or `pyproject.toml`) |
 | `--text-field` | Field included in comparison text; repeat as needed |
+| `--key-field` | Field matched independently (e.g. prompt/question); repeat as needed |
 | `--split-field` | Column containing split labels |
 | `--timestamp-field` | Column containing ISO-8601 timestamps |
+| `--group-field` | Entity/group field for per-group temporal leakage detection |
 | `--row-id-field` | Column used as a stable row identifier in provenance |
+| `--train-label`, `--test-label` | Custom split labels treated as training or evaluation splits |
+| `--min-tokens`, `--min-chars` | Skip short normalized texts below length thresholds |
+| `--ignore-fingerprint` | SHA-256 fingerprint to exclude from matching; repeat as needed |
 | `--paraphrase-threshold` | Train/test similarity threshold from `0` to `1` |
 | `--duplicate-threshold` | Same-split similarity threshold from `0` to `1` |
 | `--benchmark-threshold` | Reference similarity threshold from `0` to `1` |
-| `--max-findings` | Maximum findings emitted |
+| `--similarity-mode` | `ratio`, `partial`, `token_set`, or `max` |
+| `--max-findings` | Maximum findings emitted (prioritized by severity and similarity) |
 | `--shingle-size` | Token shingle size used for approximate candidate generation |
+| `--char-shingle-size` | Optional character n-gram shingle size for short-text candidates |
 | `--max-bucket-size` | Maximum size of a shingle bucket considered for comparisons |
+| `--ngram-size` | Contiguous token n-gram size for containment detection |
+| `--containment-threshold` | Minimum containment ratio when `--ngram-size` is enabled |
+| `--benchmark-split` | Restrict benchmark checks to specific input splits |
 | `--semantic-model` | Optional SentenceTransformers model name |
 | `--semantic-threshold` | Cosine similarity threshold for semantic matches |
 | `--semantic-top-k` | Maximum semantic neighbors considered per record |
 | `--semantic-batch-size` | Embedding batch size |
-| `--format` | `json`, `jsonl`, or `markdown` |
+| `--semantic-cache-dir` | Optional directory to cache semantic embeddings on disk |
+| `--include-snippets` | Include truncated text previews inside finding evidence |
+| `--max-snippet-chars` | Maximum snippet length when `--include-snippets` is enabled |
+| `--format` | `json`, `jsonl`, `markdown`, `sarif`, or `html` |
 | `--output`, `-o` | Output path; stdout is used when omitted |
 | `--fail-on` | Minimum severity that returns exit code `2` |
+| `--verbose`, `-v` | Print scan stage progress to stderr |
 
 ## Report structure
 
-JSON reports contain tool metadata, input summaries, findings, metrics, and the effective configuration. Every finding includes a category, severity, source path, record indices, optional related records, similarity, and evidence values. JSONL reports emit one finding object per line followed by a summary object. Markdown reports provide a compact review table.
+JSON reports contain tool metadata, input summaries, findings, metrics (including contamination rates and stage timings), and the effective configuration. Every finding includes a category, severity, source path, record indices, optional related records, similarity, and evidence values. JSONL reports emit one finding object per line followed by a summary object. Markdown, SARIF (`2.1.0`), and self-contained HTML reports provide review-ready formats for humans and CI pipelines.
 
 ## Development
 
@@ -136,17 +153,20 @@ Contagio/
 │   ├── __init__.py
 │   ├── __main__.py
 │   ├── cli.py
+│   ├── config.py
 │   ├── detectors.py
 │   ├── embeddings.py
 │   ├── loaders.py
 │   ├── matching.py
 │   ├── models.py
 │   ├── normalize.py
+│   ├── reporting.py
 │   ├── scanner.py
 │   └── similarity.py
 └── tests/
     ├── fixtures/
     ├── test_cli.py
+    ├── test_config_reporting.py
     ├── test_detectors.py
     ├── test_embeddings.py
     ├── test_loaders.py
