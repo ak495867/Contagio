@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from difflib import SequenceMatcher
+
 import numpy as np
 
 SIMILARITY_MODES = {"ratio", "partial", "token_set", "max"}
@@ -10,8 +12,6 @@ try:
 
     _HAS_RAPIDFUZZ = True
 except ImportError:
-    from difflib import SequenceMatcher
-
     _HAS_RAPIDFUZZ = False
 
 

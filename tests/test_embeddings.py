@@ -81,3 +81,38 @@ def test_semantic_matches_normalizes_vectors_and_reuses_cache(monkeypatch, tmp_p
     )
     assert len(second) == 2
     assert len(encode_calls) == 2
+
+
+def test_scan_runs_semantic_leakage_and_benchmark_with_shared_cache(
+    monkeypatch, tmp_path
+) -> None:
+    from contagio.scanner import ScanOptions, scan
+
+    calls: list[list[str]] = []
+
+    class FakeModel:
+        def encode(self, texts, **kwargs):
+            calls.append(list(texts))
+            return np.asarray(
+                [[1.0, 0.0] if ("planet" in t or "world" in t) else [0.0, 1.0] for t in texts]
+            )
+
+    monkeypatch.setattr(embeddings, "_load_model", lambda model_name: FakeModel())
+    train = tmp_path / "train.jsonl"
+    test = tmp_path / "test.jsonl"
+    ref = tmp_path / "ref.jsonl"
+    train.write_text('{"text": "hello planet earth"}\n', encoding="utf-8")
+    test.write_text('{"text": "hello world globe"}\n', encoding="utf-8")
+    ref.write_text('{"text": "hello world sphere"}\n', encoding="utf-8")
+    report = scan(
+        [str(train), str(test)],
+        [str(ref)],
+        options=ScanOptions(
+            semantic_model="fake-mini",
+            semantic_threshold=0.9,
+            benchmark_splits=["test"],
+        ),
+    )
+    assert report.metrics["finding_counts"]["semantic_leakage"] == 1
+    assert report.metrics["finding_counts"]["semantic_benchmark_contamination"] == 1
+    assert len(calls) == 3

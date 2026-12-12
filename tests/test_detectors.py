@@ -202,3 +202,16 @@ def test_ngram_and_benchmark_split_filtering() -> None:
     assert findings[0].source == "train.jsonl"
     assert findings[0].evidence["scope"] == "benchmark"
     assert findings[0].evidence["split"] == "train"
+
+
+def test_benchmark_contamination_detects_approximate_matches() -> None:
+    findings = detect_benchmark_contamination(
+        [record("train.jsonl", 0, "the small red car moves quickly", "train")],
+        [record("ref.jsonl", 0, "the small red car moves fast")],
+        threshold=0.75,
+        maximum=10,
+        shingle_size=2,
+    )
+    assert len(findings) == 1
+    assert findings[0].severity == "medium"
+    assert findings[0].evidence["split"] == "train"

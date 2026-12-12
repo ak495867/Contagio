@@ -149,3 +149,18 @@ def test_containment_matches_and_max_bucket_size() -> None:
         max_bucket_size=2,
     )
     assert skipped == []
+
+
+def test_similarity_fallback_without_rapidfuzz(monkeypatch) -> None:
+    from contagio import similarity as sim_mod
+
+    monkeypatch.setattr(sim_mod, "_HAS_RAPIDFUZZ", False)
+    assert sim_mod.ratio("alpha", "alpha") == 100.0
+    assert sim_mod.similarity("brown fox", "the quick brown fox", mode="partial") == 1.0
+    assert (
+        sim_mod.similarity("bown fox", "the quick brown fox", mode="partial") > 0.8
+    )
+    assert sim_mod.similarity("red car fast", "fast car red", mode="token_set") == 1.0
+    assert sim_mod.batch_similarities("red car", ["fast car red"], 0.8, mode="token_set") == [
+        (0, 1.0)
+    ]

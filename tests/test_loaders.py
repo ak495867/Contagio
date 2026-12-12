@@ -104,6 +104,21 @@ def test_arrow_ipc_loader_and_path_expansion(tmp_path) -> None:
     assert summary.format == "arrow"
     assert [record.text for record in records] == ["alpha", "beta"]
 
+    stream_path = tmp_path / "stream.ipc"
+    with pa.OSFile(str(stream_path), "wb") as sink:
+        with ipc.new_stream(sink, table.schema) as writer:
+            writer.write_table(table)
+    stream_records, stream_summary = load_records(stream_path, split_field="split")
+    assert stream_summary.format == "arrow"
+    assert [record.text for record in stream_records] == ["alpha", "beta"]
+
+    data_json = tmp_path / "wrapped.json"
+    data_json.write_text(json.dumps({"data": [{"text": "wrapped item"}]}), encoding="utf-8")
+    globbed = expand_input_paths([str(tmp_path / "*.json")])
+    assert globbed == [str(data_json.resolve())]
+    wrapped_records, _ = load_records(data_json)
+    assert wrapped_records[0].text == "wrapped item"
+
 
 def test_loader_filters_short_and_ignored_records_and_keeps_snippets(tmp_path) -> None:
     path = tmp_path / "data.jsonl"
