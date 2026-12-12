@@ -31,7 +31,11 @@ def record(
         text=normalized,
         fingerprint=fingerprint_text(normalized),
         split=split,
-        timestamp=datetime.fromisoformat(timestamp) if timestamp else None,
+        timestamp=(
+            datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+            if timestamp
+            else None
+        ),
         key_text=normalized_key,
         key_fingerprint=fingerprint_text(normalized_key) if normalized_key else "",
         group_key=group_key,
